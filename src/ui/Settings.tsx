@@ -2,7 +2,7 @@ import type { Settings as S, Quality } from "../game/save";
 import type { Ctrl } from "../game/engine";
 import { Btn, Choice, Slider, Toggle } from "./kit";
 
-const CTRL_NAME: Record<Ctrl, string> = { touch: "сенсорное", keyboard: "клавиатура", mouse: "мышь" };
+const CTRL_NAME: Record<Ctrl, string> = { touch: "сенсорное", keyboard: "клавиатура + мышь" };
 
 function Section({ children }: { children: string }) {
   return <h3 className="mb-1 mt-4 border-b border-[#3a2d22]/15 pb-1.5 text-[0.78rem] font-semibold uppercase tracking-[0.18em] text-[#8a7a64] first:mt-0">{children}</h3>;
@@ -27,10 +27,8 @@ export function SettingsPanel({ value, onChange, onClose, ctrl, fullscreen, onFu
               value={value.controls}
               onChange={(v) => set("controls", v)}
               options={[
-                { v: "auto", t: "Авто" },
-                { v: "touch", t: "Сенсор" },
-                { v: "keyboard", t: "Клавиатура" },
-                { v: "mouse", t: "Мышь" },
+                { v: "touch", t: "Сенсорное управление" },
+                { v: "keyboard", t: "Клавиатура + мышь" },
               ]}
             />
             <p className="-mt-1 mb-1 text-[0.8rem] leading-snug text-[#8a7a64]">Сейчас используется: {CTRL_NAME[ctrl]}</p>

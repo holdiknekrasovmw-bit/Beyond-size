@@ -54,7 +54,7 @@ export function Hud({ s, ctrl, hudScale, onPause, onHint, onFullscreen, onCloseH
   const touch = ctrl === "touch";
   const hs = hudScale;
   const btn = (touch ? 3.2 : 2.7) * hs;
-  const hintKey = ctrl === "mouse" ? "ПКМ / H" : ctrl === "keyboard" ? "H" : "";
+  const hintKey = ctrl === "keyboard" ? "ПКМ / H" : "";
   return (
     <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" style={{ ["--hs" as string]: String(hs) }}>
       <Crosshair s={s.cross} />
@@ -153,18 +153,24 @@ function TouchControls({ g, hs, prompt, held }: { g: Game; hs: number; prompt: s
         className="pointer-events-auto absolute bottom-0 right-0 top-[5.5rem] w-[60%]"
         style={{ touchAction: "none" }}
         onPointerDown={(e) => {
+          if (e.pointerType !== "touch") return;
           look.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
         onPointerMove={(e) => {
+          if (e.pointerType !== "touch") return;
           const l = look.current;
           if (!l || l.id !== e.pointerId) return;
           g.touchLook(e.clientX - l.x, e.clientY - l.y);
           l.x = e.clientX;
           l.y = e.clientY;
         }}
-        onPointerUp={() => (look.current = null)}
-        onPointerCancel={() => (look.current = null)}
+        onPointerUp={(e) => {
+          if (look.current?.id === e.pointerId) look.current = null;
+        }}
+        onPointerCancel={(e) => {
+          if (look.current?.id === e.pointerId) look.current = null;
+        }}
       />
       <div
         className="pointer-events-auto absolute flex items-center justify-center rounded-full border border-[#f6eddb]/25 bg-[#1c1610]/40 backdrop-blur-md"

@@ -20,7 +20,7 @@ export default function App() {
   const [mode, setMode] = useState<Mode>("boot");
   const [screen, setScreen] = useState<Screen>(null);
   const [back, setBack] = useState<Screen>(null);
-  const [ctrl, setCtrl] = useState<Ctrl>("mouse");
+  const [ctrl, setCtrl] = useState<Ctrl>(() => loadSettings().controls);
   const [fs, setFs] = useState(false);
   const [final, setFinal] = useState<{ time: number } | null>(null);
   const [tick, setTick] = useState(0);
@@ -119,7 +119,7 @@ export default function App() {
   const unlocked = g ? g.unlockedCount() : 1;
 
   return (
-    <div className={`fixed inset-0 select-none overflow-hidden bg-[#14110d] font-sans text-[#3a2d22]${mode === "play" && screen === null && ctrl === "mouse" ? " gameplay-mouse" : ""}`} style={{ touchAction: "none" }}>
+    <div className={`fixed inset-0 select-none overflow-hidden bg-[#14110d] font-sans text-[#3a2d22]${mode === "play" && screen === null && ctrl === "keyboard" ? " gameplay-mouse" : ""}`} style={{ touchAction: "none" }}>
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
       {g && mode === "play" && (
         <Hud

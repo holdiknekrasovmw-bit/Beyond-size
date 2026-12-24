@@ -13,7 +13,7 @@ export interface Settings {
   blur: boolean; // размытие фона интерфейса
   invertY: boolean;
   fov: number; // 60..100
-  controls: "auto" | "touch" | "keyboard" | "mouse";
+  controls: "touch" | "keyboard";
   hudScale: number; // 0.8..1.4
 }
 
@@ -29,9 +29,16 @@ export const DEFAULT_SETTINGS: Settings = {
   blur: true,
   invertY: false,
   fov: 74,
-  controls: "auto",
+  controls: "keyboard",
   hudScale: 1,
 };
+
+function preferredControls(): Settings["controls"] {
+  return typeof window !== "undefined" &&
+    (window.matchMedia?.("(pointer: coarse)").matches || (typeof navigator !== "undefined" && navigator.maxTouchPoints > 0))
+    ? "touch"
+    : "keyboard";
+}
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
@@ -64,7 +71,7 @@ const store = {
 };
 
 export function loadSettings(): Settings {
-  const s: Settings = { ...DEFAULT_SETTINGS };
+  const s: Settings = { ...DEFAULT_SETTINGS, controls: preferredControls() };
   try {
     const raw = store.get("bs_settings_v1");
     if (raw) {
@@ -80,7 +87,9 @@ export function loadSettings(): Settings {
       if (typeof o.blur === "boolean") s.blur = o.blur;
       if (typeof o.invertY === "boolean") s.invertY = o.invertY;
       if (typeof o.fov === "number") s.fov = clamp(o.fov, 60, 100);
-      if (o.controls && ["auto", "touch", "keyboard", "mouse"].includes(o.controls)) s.controls = o.controls;
+      if (o.controls === "touch" || o.controls === "keyboard") s.controls = o.controls;
+      else if (o.controls === "auto") s.controls = preferredControls();
+      else if (o.controls === "mouse") s.controls = "keyboard";
       if (typeof o.hudScale === "number") s.hudScale = clamp(o.hudScale, 0.8, 1.4);
     }
   } catch {
