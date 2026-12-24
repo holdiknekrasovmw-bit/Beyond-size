@@ -20,6 +20,10 @@ canvas {
   display: block;
   outline: none;
 }
+.gameplay-mouse,
+.gameplay-mouse * {
+  cursor: none !important;
+}
 button {
   font-family: inherit;
   cursor: pointer;

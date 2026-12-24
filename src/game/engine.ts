@@ -160,6 +160,8 @@ export class Game {
   private jumpBuf = 0;
   private yaw = 0;
   private pitch = 0;
+  private targetYaw = 0;
+  private targetPitch = 0;
   private eyeY = 0;
   private dip = 0;
   private stuckT = 0;
@@ -172,6 +174,10 @@ export class Game {
   touchMove = { x: 0, y: 0 };
   touchSprint = false;
   private locked = false;
+  private lockRequestPending = false;
+  private lockErrorShown = false;
+  private mouseDragging = false;
+  private lastMouse = { x: 0, y: 0 };
   suppressPause = false;
   private actionReq = false;
   private rotAdjust = 0;
@@ -363,7 +369,7 @@ export class Game {
     const c = this.settings.controls;
     const prev = this.ctrl;
     this.ctrl = c === "auto" ? (this.isTouchDevice ? "touch" : "mouse") : c;
-    if (this.ctrl !== "mouse" && document.pointerLockElement) document.exitPointerLock();
+    if (this.ctrl !== "mouse" && document.pointerLockElement === this.canvas) this.releaseLock(true);
     this.touchMove = { x: 0, y: 0 };
     if (prev !== this.ctrl || this.mode === "boot") this.ui.controls(this.ctrl);
     else this.ui.controls(this.ctrl);
@@ -373,6 +379,7 @@ export class Game {
   private autoSwitch(to: Ctrl) {
     if (this.settings.controls !== "auto" || this.ctrl === to) return;
     this.ctrl = to;
+    if (to !== "mouse" && document.pointerLockElement === this.canvas) this.releaseLock(true);
     this.touchMove = { x: 0, y: 0 };
     this.ui.controls(to);
   }
@@ -617,6 +624,8 @@ export class Game {
     this.lastGroundVel.set(0, 0, 0);
     this.yaw = s.yaw;
     this.pitch = 0;
+    this.targetYaw = this.yaw;
+    this.targetPitch = this.pitch;
     this.pBody.setTranslation(this.pc, true);
     this.pBody.setNextKinematicTranslation(this.pc);
     this.eyeY = this.pc.y + EYE;
@@ -681,24 +690,37 @@ export class Game {
     window.addEventListener("keyup", (e) => this.keys.delete(e.code));
     window.addEventListener("blur", () => this.keys.clear());
     document.addEventListener("mousemove", (e) => {
-      if (!this.locked || !this.canControl() || this.ctrl !== "mouse") return;
-      this.look(e.movementX * 0.0022, e.movementY * 0.0022);
+      if (!this.canControl() || this.ctrl !== "mouse") return;
+      if (this.locked) {
+        this.look(e.movementX * 0.0022, e.movementY * 0.0022);
+      } else if (this.mouseDragging && e.buttons & 1) {
+        this.look((e.clientX - this.lastMouse.x) * 0.0022, (e.clientY - this.lastMouse.y) * 0.0022);
+        this.lastMouse = { x: e.clientX, y: e.clientY };
+      }
     });
     this.canvas.addEventListener("pointerdown", (e) => {
       audio.unlock();
       if (e.pointerType === "touch") {
-        this.autoSwitch("touch");
+        if (this.settings.controls === "auto") this.autoSwitch("touch");
         return;
       }
       if (this.settings.controls === "auto" && this.ctrl === "touch" && e.pointerType === "mouse") this.autoSwitch("mouse");
       if (this.ctrl !== "mouse" || this.mode !== "play") return;
+      this.mouseDragging = e.button === 0;
+      this.lastMouse = { x: e.clientX, y: e.clientY };
       if (!this.locked && !this.paused && !this.suppressPause) {
-        void this.canvas.requestPointerLock?.();
+        this.requestLock();
         return;
       }
       if (!this.locked) return;
       if (e.button === 0) this.actionReq = true;
       if (e.button === 2) this.requestHint();
+    });
+    document.addEventListener("pointerup", (e) => {
+      if (e.pointerType === "mouse" && e.button === 0) this.mouseDragging = false;
+    });
+    document.addEventListener("pointercancel", () => {
+      this.mouseDragging = false;
     });
     this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
     this.canvas.addEventListener(
@@ -709,22 +731,69 @@ export class Game {
       { passive: true },
     );
     document.addEventListener("pointerlockchange", () => {
+      const wasLocked = this.locked;
       this.locked = document.pointerLockElement === this.canvas;
-      if (!this.locked && this.mode === "play" && !this.paused && !this.suppressPause && this.ctrl === "mouse") this.ui.pause();
+      if (this.locked) {
+        this.lockRequestPending = false;
+        this.lockErrorShown = false;
+        this.suppressPause = false;
+      } else {
+        this.mouseDragging = false;
+      }
+      if (this.locked && (this.mode !== "play" || this.paused || this.ctrl !== "mouse")) {
+        this.releaseLock(true);
+        return;
+      }
+      if (wasLocked && !this.locked && this.mode === "play" && !this.paused && !this.suppressPause && this.ctrl === "mouse") this.ui.pause();
+    });
+    document.addEventListener("pointerlockerror", () => {
+      this.locked = false;
+      this.pointerLockFailure();
     });
   }
   requestLock() {
+    if (this.ctrl !== "mouse" || this.mode !== "play" || this.paused || this.locked || this.lockRequestPending) return;
     this.suppressPause = false;
-    if (this.ctrl === "mouse") void this.canvas.requestPointerLock?.();
+    const request = this.canvas.requestPointerLock;
+    if (!request) {
+      this.pointerLockFailure();
+      return;
+    }
+    this.lockRequestPending = true;
+    this.lockErrorShown = false;
+    try {
+      const result = request.call(this.canvas);
+      if (result && typeof result.then === "function") {
+        void result.then(
+          () => {
+            this.lockRequestPending = false;
+          },
+          () => this.pointerLockFailure(),
+        );
+      }
+    } catch {
+      this.pointerLockFailure();
+    }
+  }
+  private pointerLockFailure() {
+    this.lockRequestPending = false;
+    if (this.lockErrorShown) return;
+    this.lockErrorShown = true;
+    if (this.mode === "play" && !this.paused && this.ctrl === "mouse") this.ui.toast("Захват мыши недоступен — удерживайте левую кнопку мыши для обзора");
   }
   releaseLock(suppress = false) {
     this.suppressPause = suppress;
-    if (document.pointerLockElement) document.exitPointerLock();
+    this.lockRequestPending = false;
+    this.mouseDragging = false;
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
   }
   look(dx: number, dy: number) {
-    const s = this.settings.sens;
-    this.yaw -= dx * s;
-    this.pitch = clamp(this.pitch - dy * s * (this.settings.invertY ? -1 : 1), -1.5, 1.5);
+    const sensitivity = this.settings.sens;
+    this.rotateView(-dx * sensitivity, -dy * sensitivity * (this.settings.invertY ? -1 : 1));
+  }
+  private rotateView(yawDelta: number, pitchDelta: number) {
+    this.targetYaw += yawDelta;
+    this.targetPitch = clamp(this.targetPitch + pitchDelta, -1.5, 1.5);
   }
   touchLook(dx: number, dy: number) {
     if (this.canControl()) this.look(dx * 1.7, dy * 1.7);
@@ -844,8 +913,7 @@ export class Game {
     if (k.has("ArrowUp")) dy -= sp;
     if (k.has("ArrowDown")) dy += sp;
     if (dx || dy) {
-      this.yaw -= dx;
-      this.pitch = clamp(this.pitch - dy * (this.settings.invertY ? -1 : 1), -1.5, 1.5);
+      this.rotateView(-dx, -dy * (this.settings.invertY ? -1 : 1));
     }
   }
 
@@ -988,6 +1056,10 @@ export class Game {
   }
 
   private updatePlayCamera(dt: number, alpha: number) {
+    const yawDelta = Math.atan2(Math.sin(this.targetYaw - this.yaw), Math.cos(this.targetYaw - this.yaw));
+    const lookBlend = 1 - Math.exp(-28 * dt);
+    this.yaw += yawDelta * lookBlend;
+    this.pitch += (this.targetPitch - this.pitch) * lookBlend;
     const px = this.pcPrev.x + (this.pc.x - this.pcPrev.x) * alpha;
     const pz = this.pcPrev.z + (this.pc.z - this.pcPrev.z) * alpha;
     const py = this.pcPrev.y + (this.pc.y - this.pcPrev.y) * alpha + EYE;

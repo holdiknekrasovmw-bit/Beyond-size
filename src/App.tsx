@@ -119,7 +119,7 @@ export default function App() {
   const unlocked = g ? g.unlockedCount() : 1;
 
   return (
-    <div className="fixed inset-0 select-none overflow-hidden bg-[#14110d] font-sans text-[#3a2d22]" style={{ touchAction: "none" }}>
+    <div className={`fixed inset-0 select-none overflow-hidden bg-[#14110d] font-sans text-[#3a2d22]${mode === "play" && screen === null && ctrl === "mouse" ? " gameplay-mouse" : ""}`} style={{ touchAction: "none" }}>
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
       {g && mode === "play" && (
         <Hud
