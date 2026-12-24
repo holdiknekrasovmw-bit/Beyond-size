@@ -1,0 +1,8 @@
+{
+  "appId": "com.beyondsize.game",
+  "appName": "BEYOND SIZE",
+  "webDir": "dist",
+  "backgroundColor": "#140e08",
+  "android": { "allowMixedContent": false },
+  "server": { "androidScheme": "https" }
+}
